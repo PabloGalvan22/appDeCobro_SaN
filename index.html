@@ -1429,6 +1429,15 @@
         }
 
         .hidden { display: none !important; }
+
+        /* Utilidades usadas en el HTML (antes dependían de Bootstrap, que no está cargado) */
+        .mt-2 { margin-top: 8px; }
+        .mt-3 { margin-top: 16px; }
+        .mt-4 { margin-top: 24px; }
+        .mb-3 { margin-bottom: 16px; }
+        .text-center { text-align: center; }
+        .text-muted { color: var(--gray); }
+        .d-block { display: block; }
         
         ::-webkit-scrollbar {
             width: 8px;
@@ -2178,8 +2187,8 @@
             </div>
             <div class="header-stats">
                 <div class="stat-card"><div class="stat-label">Clientes</div><div class="stat-value" id="totalClients">0</div></div>
-                <div class="stat-card"><div class="stat-label">Préstamos</div><div class="stat-value" id="totalLoans">$0</div></div>
-                <div class="stat-card"><div class="stat-label">Pagos</div><div class="stat-value" id="totalPayments">$0</div></div>
+                <div class="stat-card"><div class="stat-label">Prestado</div><div class="stat-value" id="totalLoans">$0</div></div>
+                <div class="stat-card"><div class="stat-label">Cobrado</div><div class="stat-value" id="totalPayments">$0</div></div>
             </div>
             <div class="user-menu">
                 <!-- BOTÓN DE MODO OSCURO -->
@@ -2247,7 +2256,7 @@
                     </div>
                     
                     <div class="sidebar-section">
-                        <h3 class="section-title"><i class="fas fa-fire"></i> Top Deudores</h3>
+                        <h3 class="section-title"><i class="fas fa-fire"></i> Quién te debe más</h3>
                         <div id="miniDebtChart" class="sidebar-mini-chart">
                             <p style="font-size:12px;color:var(--gray);text-align:center;">Cargando...</p>
                         </div>
@@ -2316,15 +2325,15 @@
                             <div class="summary-grid">
                                 <div class="summary-item">
                                     <div class="summary-value" id="summaryTotal">$0</div>
-                                    <div class="summary-label">Saldo Total</div>
+                                    <div class="summary-label">Por cobrar</div>
                                 </div>
                                 <div class="summary-item">
                                     <div class="summary-value" id="summaryActive">0</div>
-                                    <div class="summary-label">Activos</div>
+                                    <div class="summary-label">Con saldo</div>
                                 </div>
                                 <div class="summary-item">
                                     <div class="summary-value" id="summaryPending">0</div>
-                                    <div class="summary-label">Pendientes</div>
+                                    <div class="summary-label">Te deben</div>
                                 </div>
                             </div>
                         </div>
@@ -2395,6 +2404,27 @@
         let notifications = [];
         let filterTimeout;
         let sortMode = 'name'; // 'name' | 'debt' | 'recent' | 'zero'
+
+        /* ── Escape de texto para insertar en HTML de forma segura ── */
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        /* ── Convierte un texto en argumento JS seguro dentro de onclick="..." ── */
+        function jsArg(value) {
+            return escapeHtml(JSON.stringify(String(value ?? '')));
+        }
+
+        /* ── Número de WhatsApp: agrega 52 solo si son 10 dígitos ── */
+        function waNumber(phone) {
+            const digits = String(phone || '').replace(/\D/g, '');
+            return digits.length === 10 ? '52' + digits : digits;
+        }
 
         function debouncedFilter() {
             clearTimeout(filterTimeout);
@@ -2650,7 +2680,7 @@
                         type: 'debt',
                         user: userName,
                         amount: total,
-                        message: `${userName} debe $${total.toFixed(2)}`,
+                        message: `${userName} te debe $${total.toFixed(2)}`,
                         time: 'Ahora',
                         icon: 'fa-exclamation-circle',
                         color: 'debt'
@@ -2690,12 +2720,12 @@
                 panelCount.textContent = count;
                 
                 content.innerHTML = notifications.map(notif => `
-                    <div class="notification-item" onclick="focusClient('${notif.user.replace(/'/g, "\\'")}')">
+                    <div class="notification-item" onclick="focusClient(${jsArg(notif.user)})">
                         <div class="notification-icon ${notif.color}">
                             <i class="fas ${notif.icon}"></i>
                         </div>
                         <div class="notification-content">
-                            <div class="notification-text">${notif.message}</div>
+                            <div class="notification-text">${escapeHtml(notif.message)}</div>
                             <div class="notification-time"><i class="fas fa-clock"></i> ${notif.time}</div>
                         </div>
                     </div>
@@ -2742,8 +2772,8 @@
             const phone = document.getElementById('userPhone').value.trim();
             const notes = document.getElementById('userNotes').value.trim();
             
-            if (!name) { showAlert('Nombre obligatorio', 'error'); return; }
-            if (users[name]) { showAlert('Cliente ya existe', 'warning'); return; }
+            if (!name) { showAlert('Escribe el nombre del cliente', 'error'); return; }
+            if (users[name]) { showAlert('Ya existe un cliente con ese nombre', 'warning'); return; }
             
             try {
                 const userData = { 
@@ -2780,10 +2810,11 @@
             
             const modal = document.getElementById('confirmModal');
             document.getElementById('modalTitle').textContent = '¿ELIMINAR CLIENTE?';
+            setConfirmButton('Eliminar', 'fa-trash-alt', 'btn-danger');
             document.getElementById('modalMessage').innerHTML = `
                 <div style="text-align:center;padding:20px;">
                     <i class="fas fa-exclamation-triangle" style="font-size:3rem;color:var(--danger);margin-bottom:15px;"></i>
-                    <h3 style="margin-bottom:10px;">${userName}</h3>
+                    <h3 style="margin-bottom:10px;">${escapeHtml(userName)}</h3>
                     <p>Se eliminará permanentemente con todo su historial.</p>
                 </div>`;
             
@@ -2811,8 +2842,8 @@
             if (!currentUser) return;
             
             if (amount !== null && type !== null) {
-                if (isNaN(amount) || amount === 0) { showAlert('Monto válido', 'error'); return; }
-                if (Math.abs(amount) > 1000000) { showAlert('Monto excede límite', 'error'); return; }
+                if (isNaN(amount) || amount === 0) { showAlert('Ingresa un monto válido', 'error'); return; }
+                if (Math.abs(amount) > 1000000) { showAlert('El monto excede el límite de $1,000,000', 'error'); return; }
                 
                 try {
                     let user = users[userName];
@@ -2850,7 +2881,7 @@
                     generateNotifications();
                     // Flash en la tarjeta del cliente
                     setTimeout(() => {
-                        const card = document.querySelector(`.client-card[data-client="${userName}"]`);
+                        const card = document.querySelector(`.client-card[data-client="${CSS.escape(userName)}"]`);
                         if (card) { card.classList.add('flash-new'); setTimeout(()=>card.classList.remove('flash-new'),800); }
                     }, 100);
                 } catch (error) { 
@@ -2868,7 +2899,7 @@
             if (amountText === '' || amountText === '-') { showAlert('Ingrese monto', 'error'); return; }
             
             const amountValue = parseFloat(amountText);
-            if (isNaN(amountValue) || amountValue === 0) { showAlert('Monto diferente de cero', 'error'); return; }
+            if (isNaN(amountValue) || amountValue === 0) { showAlert('El monto no puede ser cero', 'error'); return; }
             
             try {
                 let user = users[userName];
@@ -2900,7 +2931,7 @@
                 updateSystemSummary();
                 generateNotifications();
                 setTimeout(() => {
-                    const card = document.querySelector(`.client-card[data-client="${userName}"]`);
+                    const card = document.querySelector(`.client-card[data-client="${CSS.escape(userName)}"]`);
                     if (card) { card.classList.add('flash-new'); setTimeout(()=>card.classList.remove('flash-new'),800); }
                 }, 100);
             } catch (error) { 
@@ -2912,19 +2943,20 @@
         async function closeAccount(userName) {
             if (!currentUser) return;
             const total = calculateTotal(userName);
-            if (total === 0) { showAlert('Ya está liquidada', 'info'); return; }
+            if (total === 0) { showAlert('Esta cuenta ya está en $0', 'info'); return; }
             
             hapticFeedback('medium');
             const modal = document.getElementById('confirmModal');
             document.getElementById('modalTitle').textContent = 'LIQUIDAR CUENTA';
+            setConfirmButton('Liquidar', 'fa-check-circle', 'btn-warning');
             document.getElementById('modalMessage').innerHTML = `
                 <div style="text-align:center;">
                     <i class="fas fa-lock" style="font-size:3rem;color:var(--warning);margin-bottom:15px;"></i>
-                    <h3 style="margin-bottom:10px;">${userName}</h3>
+                    <h3 style="margin-bottom:10px;">${escapeHtml(userName)}</h3>
                     <p style="font-size:1.2rem;font-weight:700;margin:10px 0;">
                         ${total>=0?'+':'-'}$${Math.abs(total).toFixed(2)}
                     </p>
-                    <p>Se creará un ajuste para liquidar.</p>
+                    <p>Se registrará un ajuste para dejar el saldo en $0.00.</p>
                 </div>`;
             
             const confirmBtn = document.getElementById('confirmActionBtn');
@@ -2961,6 +2993,7 @@
             
             const modal = document.getElementById('confirmModal');
             document.getElementById('modalTitle').textContent = 'ELIMINAR MOVIMIENTO';
+            setConfirmButton('Eliminar', 'fa-trash-alt', 'btn-danger');
             document.getElementById('modalMessage').innerHTML = `
                 <div style="text-align:center;">
                     <i class="fas fa-trash-alt" style="font-size:3rem;color:var(--danger);margin-bottom:15px;"></i>
@@ -2993,16 +3026,17 @@
 
         function exportToCSV() {
             if (!currentUser) return;
-            if (Object.keys(users).length === 0) { showAlert('No hay datos', 'warning'); return; }
+            if (Object.keys(users).length === 0) { showAlert('No hay clientes para exportar', 'warning'); return; }
             
             let csv = 'CLIENTE,TELEFONO,SALDO_ACTUAL,ULTIMA_ACTUALIZACION,NOTAS\n';
             for (const userName in users) {
                 const user = users[userName];
                 const total = calculateTotal(userName);
-                const phone = user.phone || 'N/A';
+                const phone = (user.phone || 'N/A').replace(/"/g, '""');
+                const csvName = userName.replace(/"/g, '""');
                 const notes = (user.notes || '').replace(/"/g, '""');
                 const lastUpdate = user.updatedAt ? new Date(user.updatedAt).toLocaleString('es-MX') : 'N/A';
-                csv += `"${userName}","${phone}","${total.toFixed(2)}","${lastUpdate}","${notes}"\n`;
+                csv += `"${csvName}","${phone}","${total.toFixed(2)}","${lastUpdate}","${notes}"\n`;
             }
             
             const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
@@ -3018,7 +3052,7 @@
 
         function exportGlobalPDF() {
             if (!currentUser) return;
-            if (Object.keys(users).length === 0) { showAlert('No hay datos', 'warning'); return; }
+            if (Object.keys(users).length === 0) { showAlert('No hay clientes para exportar', 'warning'); return; }
             
             const dateFrom = document.getElementById('dateFrom').value;
             const dateTo = document.getElementById('dateTo').value;
@@ -3036,7 +3070,7 @@
                 
                 clientsData += `
                     <tr>
-                        <td style="padding: 10px; border-bottom: 1px solid #ddd;">${userName}</td>
+                        <td style="padding: 10px; border-bottom: 1px solid #ddd;">${escapeHtml(userName)}</td>
                         <td style="padding: 10px; border-bottom: 1px solid #ddd; text-align: right; color: ${total >= 0 ? '#27ae60' : '#e74c3c'}; font-weight: bold;">
                             ${total >= 0 ? '+' : '-'}$${Math.abs(total).toFixed(2)}
                         </td>
@@ -3052,7 +3086,7 @@
                         <h1 style="color: #2c3e50; margin: 0; font-size: 28px;">Reporte Global de Préstamos</h1>
                         <p style="color: #7f8c8d; margin: 10px 0;">
                             Generado: ${new Date().toLocaleString('es-MX')}<br>
-                            Admin: ${currentUser.email}
+                            Admin: ${escapeHtml(currentUser.email)}
                             ${dateFrom || dateTo ? `<br>Período: ${dateFrom || 'Inicio'} - ${dateTo || 'Actual'}` : ''}
                         </p>
                     </div>
@@ -3066,7 +3100,7 @@
                             <div style="font-size: 32px; font-weight: bold; color: ${totalGlobal >= 0 ? '#27ae60' : '#e74c3c'};">
                                 ${totalGlobal >= 0 ? '+' : '-'}$${Math.abs(totalGlobal).toFixed(2)}
                             </div>
-                            <div style="font-size: 12px; color: #7f8c8d;">SALDO GLOBAL</div>
+                            <div style="font-size: 12px; color: #7f8c8d;">TOTAL POR COBRAR</div>
                         </div>
                     </div>
                     
@@ -3083,7 +3117,7 @@
                     </table>
                     
                     <div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #ddd; font-size: 11px; color: #95a5a6; text-align: center;">
-                        <p>Sistema de Gestión de Préstamos Pro v3.0</p>
+                        <p>Sistema de Gestión de Préstamos Pro v4.0</p>
                     </div>
                 </div>
             `;
@@ -3135,6 +3169,7 @@
             } else {
                 movementsHtml = filteredMovements.map(loan => {
                     const isLoan = loan.amount >= 0;
+                    const isAdj  = loan.type === 'ajuste';
                     return `
                         <tr>
                             <td style="padding: 10px; border-bottom: 1px solid #ecf0f1; font-size: 12px;">
@@ -3143,7 +3178,7 @@
                             <td style="padding: 10px; border-bottom: 1px solid #ecf0f1;">
                                 <span style="background: ${isLoan ? '#d5f4e6' : '#fadbd8'}; color: ${isLoan ? '#27ae60' : '#e74c3c'}; 
                                     padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: bold;">
-                                    ${isLoan ? 'PRÉSTAMO' : 'PAGO'}
+                                    ${isAdj ? 'AJUSTE' : isLoan ? 'PRÉSTAMO' : 'PAGO'}
                                 </span>
                             </td>
                             <td style="padding: 10px; border-bottom: 1px solid #ecf0f1; text-align: right; font-weight: bold; 
@@ -3151,7 +3186,7 @@
                                 ${isLoan ? '+' : '-'}$${Math.abs(loan.amount).toFixed(2)}
                             </td>
                             <td style="padding: 10px; border-bottom: 1px solid #ecf0f1; font-size: 12px; color: #7f8c8d;">
-                                ${loan.note || '-'}
+                                ${loan.note ? escapeHtml(loan.note) : '-'}
                             </td>
                         </tr>
                     `;
@@ -3162,22 +3197,22 @@
                 <div style="font-family: Arial, sans-serif; padding: 40px; max-width: 700px; margin: 0 auto;">
                     <div style="text-align: center; border-bottom: 3px solid #2c3e50; padding-bottom: 20px; margin-bottom: 30px;">
                         <h1 style="color: #2c3e50; margin: 0; font-size: 24px;">ESTADO DE CUENTA</h1>
-                        <p style="color: #7f8c8d; font-size: 20px; font-weight: bold; margin: 10px 0;">${userName}</p>
+                        <p style="color: #7f8c8d; font-size: 20px; font-weight: bold; margin: 10px 0;">${escapeHtml(userName)}</p>
                     </div>
                     
                     <div style="background: #f8f9fa; padding: 25px; border-radius: 12px; margin-bottom: 30px; 
                         display: flex; justify-content: space-between; align-items: center;">
                         <div>
-                            <div style="font-size: 12px; color: #7f8c8d; margin-bottom: 5px;">SALDO ACTUAL</div>
+                            <div style="font-size: 12px; color: #7f8c8d; margin-bottom: 5px;">${total > 0 ? 'SALDO PENDIENTE' : 'SALDO ACTUAL'}</div>
                             <div style="font-size: 42px; font-weight: bold; color: ${total >= 0 ? '#27ae60' : '#e74c3c'};">
                                 ${total >= 0 ? '' : '-'}$${Math.abs(total).toFixed(2)}
                             </div>
                             <div style="font-size: 12px; color: ${total >= 0 ? '#27ae60' : '#e74c3c'}; margin-top: 5px;">
-                                ${total > 0 ? 'A favor del sistema' : total < 0 ? 'A favor del cliente' : 'Cuenta liquidada'}
+                                ${total > 0 ? 'Saldo pendiente por pagar' : total < 0 ? 'Saldo a favor del cliente' : 'Cuenta liquidada'}
                             </div>
                         </div>
                         <div style="text-align: right; font-size: 12px; color: #7f8c8d;">
-                            <div><strong>Tel:</strong> ${user.phone || 'No registrado'}</div>
+                            <div><strong>Tel:</strong> ${escapeHtml(user.phone || 'No registrado')}</div>
                             <div style="margin-top: 5px;"><strong>Generado:</strong> ${new Date().toLocaleDateString('es-MX')}</div>
                         </div>
                     </div>
@@ -3199,13 +3234,13 @@
                     
                     ${user.notes ? `
                     <div style="margin-top: 30px; padding: 15px; background: #fff3cd; border-left: 4px solid #ffc107; border-radius: 5px;">
-                        <strong>Notas:</strong> ${user.notes}
+                        <strong>Notas:</strong> ${escapeHtml(user.notes)}
                     </div>
                     ` : ''}
                     
                     <div style="margin-top: 40px; padding-top: 20px; border-top: 2px solid #ecf0f1; 
                         font-size: 11px; color: #95a5a6; text-align: center;">
-                        <p>Admin: ${currentUser.email} | ${new Date().toLocaleString('es-MX')}</p>
+                        <p>Admin: ${escapeHtml(currentUser.email)} | ${new Date().toLocaleString('es-MX')}</p>
                     </div>
                 </div>
             `;
@@ -3295,17 +3330,17 @@
                             <div class="stat-value">${Object.keys(users).length}</div>
                         </div>
                         <div class="stat-card">
-                            <div class="stat-label">Saldo</div>
+                            <div class="stat-label">Por cobrar</div>
                             <div class="stat-value" style="color:${totalBalance>=0?'var(--success)':'var(--danger)'}">
                                 $${totalBalance.toLocaleString('es-MX', {maximumFractionDigits: 0})}
                             </div>
                         </div>
                         <div class="stat-card">
-                            <div class="stat-label">Préstamos</div>
+                            <div class="stat-label">Prestado</div>
                             <div class="stat-value">$${totalLoans.toLocaleString('es-MX', {maximumFractionDigits: 0})}</div>
                         </div>
                         <div class="stat-card">
-                            <div class="stat-label">Pagos</div>
+                            <div class="stat-label">Cobrado</div>
                             <div class="stat-value">$${totalPayments.toLocaleString('es-MX', {maximumFractionDigits: 0})}</div>
                         </div>
                     </div>
@@ -3351,7 +3386,7 @@
             alertDiv.className = `alert alert-${type}`;
             alertDiv.innerHTML = `
                 <i class="fas fa-${type==='error'?'exclamation-circle':type==='success'?'check-circle':type==='warning'?'exclamation-triangle':'info-circle'}"></i>
-                <div>${message}</div>
+                <div>${escapeHtml(message)}</div>
                 <button onclick="this.parentElement.remove()" style="margin-left:auto;background:none;border:none;cursor:pointer;padding:0 5px;">
                     <i class="fas fa-times"></i>
                 </button>
@@ -3371,7 +3406,7 @@
             const msgDiv = document.getElementById('authMessage');
             if (!msgDiv) return;
             msgDiv.className = `alert alert-${type}`;
-            msgDiv.innerHTML = `<i class="fas fa-${type==='error'?'exclamation-circle':'check-circle'}"></i><div>${message}</div>`;
+            msgDiv.innerHTML = `<i class="fas fa-${type==='error'?'exclamation-circle':'check-circle'}"></i><div>${escapeHtml(message)}</div>`;
             setTimeout(() => { msgDiv.innerHTML = ''; msgDiv.className = ''; }, 5000);
         }
 
@@ -3477,8 +3512,12 @@
                 const balanceClass = total > 0 ? 'positive' : total < 0 ? 'negative' : 'zero';
                 const phone        = userData?.phone || '';
                 const notes        = userData?.notes || '';
-                const safeUserName = userName.replace(/'/g, "\\'");
-                const displayName  = filter ? highlightText(userName, filter) : userName;
+                const nameArg      = jsArg(userName);
+                const amountId     = 'loan-' + userName;
+                const conceptId    = 'concept-' + userName;
+                const amountArg    = jsArg(amountId);
+                const conceptArg   = jsArg(conceptId);
+                const displayName  = filter ? highlightText(userName, filter) : escapeHtml(userName);
 
                 // Estadísticas internas
                 const totalLoaned = loans.filter(l=>l.amount>0).reduce((s,l)=>s+l.amount,0);
@@ -3491,7 +3530,7 @@
 
                 // WhatsApp link
                 const waLink = phone
-                    ? `<a class="whatsapp-btn" href="https://wa.me/52${phone.replace(/\D/g,'')}" target="_blank" rel="noopener">
+                    ? `<a class="whatsapp-btn" href="https://wa.me/${waNumber(phone)}" target="_blank" rel="noopener">
                            <i class="fab fa-whatsapp"></i> WA
                        </a>`
                     : '';
@@ -3513,27 +3552,27 @@
                 clientCard.innerHTML = `
                     <div class="client-header">
                         <div class="client-info">
-                            <div class="client-avatar">${userName.substring(0,2).toUpperCase()}</div>
+                            <div class="client-avatar">${escapeHtml(userName.substring(0,2).toUpperCase())}</div>
                             <div class="client-details">
-                                <h3>${displayName}${total > 1000 ? '<span class="debt-badge"><i class="fas fa-fire"></i>Alto</span>' : ''}</h3>
+                                <h3>${displayName}${total > 1000 ? '<span class="debt-badge" title="Debe más de $1,000"><i class="fas fa-fire"></i>Deuda alta</span>' : ''}</h3>
                                 <div class="client-meta">
-                                    ${phone ? `<span><i class="fas fa-phone"></i> ${phone}</span>` : '<span style="color:var(--gray)"><i class="fas fa-phone-slash"></i> Sin tel.</span>'}
+                                    ${phone ? `<span><i class="fas fa-phone"></i> ${escapeHtml(phone)}</span>` : '<span style="color:var(--gray)"><i class="fas fa-phone-slash"></i> Sin tel.</span>'}
                                     ${waLink}
                                 </div>
                                 ${since ? `<div class="client-since"><i class="fas fa-calendar-plus"></i> Desde ${since}</div>` : ''}
                             </div>
                         </div>
                         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-                            <button class="edit-btn ripple" onclick="openEditModal('${safeUserName}')">
+                            <button class="edit-btn ripple" onclick="openEditModal(${nameArg})" title="Editar cliente">
                                 <i class="fas fa-pencil-alt"></i>
                             </button>
-                            <button class="pdf-btn ripple" onclick="exportClientPDF('${safeUserName}')">
+                            <button class="pdf-btn ripple" onclick="exportClientPDF(${nameArg})" title="Descargar estado de cuenta">
                                 <i class="fas fa-file-pdf"></i> PDF
                             </button>
-                            <button class="btn btn-warning btn-sm ripple" onclick="closeAccount('${safeUserName}')" ${total===0?'disabled':''} title="Liquidar">
+                            <button class="btn btn-warning btn-sm ripple" onclick="closeAccount(${nameArg})" ${total===0?'disabled':''} title="Liquidar cuenta (dejar en $0)">
                                 <i class="fas fa-lock"></i>
                             </button>
-                            <button class="btn btn-danger btn-sm ripple" onclick="deleteUser('${safeUserName}')" title="Eliminar">
+                            <button class="btn btn-danger btn-sm ripple" onclick="deleteUser(${nameArg})" title="Eliminar cliente">
                                 <i class="fas fa-trash-alt"></i>
                             </button>
                         </div>
@@ -3544,11 +3583,11 @@
                             ${total>=0?'+':'-'}$${Math.abs(total).toLocaleString('es-MX', {minimumFractionDigits: 2})}
                         </div>
                         <div class="balance-label">
-                            ${total>0?'SALDO A FAVOR':total<0?'SALDO NEGATIVO':'✅ LIQUIDADO'}
+                            ${total>0?'TE DEBE':total<0?'LE DEBES (pagó de más)':'✅ LIQUIDADO'}
                         </div>
                         <div class="balance-stats">
-                            <div class="balance-stat"><span>$${totalLoaned.toLocaleString('es-MX',{maximumFractionDigits:0})}</span>Prestado</div>
-                            <div class="balance-stat"><span>$${totalPaid.toLocaleString('es-MX',{maximumFractionDigits:0})}</span>Pagado</div>
+                            <div class="balance-stat"><span>$${totalLoaned.toLocaleString('es-MX',{maximumFractionDigits:0})}</span>Le prestaste</div>
+                            <div class="balance-stat"><span>$${totalPaid.toLocaleString('es-MX',{maximumFractionDigits:0})}</span>Te ha pagado</div>
                             <div class="balance-stat"><span>${loans.length}</span>Movimientos</div>
                         </div>
                         ${progressBar}
@@ -3557,52 +3596,52 @@
                     <div class="movement-form-simple">
                         <div class="amount-input-container">
                             <input type="text" inputmode="decimal" pattern="[0-9]*" 
-                                id="loan-${userName}" class="amount-input" 
+                                id="${escapeHtml(amountId)}" class="amount-input" 
                                 placeholder="0.00" onfocus="this.select()">
                         </div>
-                        <input type="text" id="concept-${userName}" class="concept-input" 
+                        <input type="text" id="${escapeHtml(conceptId)}" class="concept-input" 
                             placeholder="Concepto (opcional)" autocomplete="off">
                         
                         <div class="mobile-btn-group">
                             <button class="mobile-action-btn loan-btn ripple" 
-                                onclick="addLoan('${safeUserName}', Math.abs(parseFloat(document.getElementById('loan-${userName}').value)||0), 'loan', document.getElementById('concept-${userName}').value)">
-                                <i class="fas fa-hand-holding-usd"></i> Préstamo (+)
+                                onclick="addLoan(${nameArg}, Math.abs(parseFloat(document.getElementById(${amountArg}).value)||0), 'loan', document.getElementById(${conceptArg}).value)">
+                                <i class="fas fa-hand-holding-usd"></i> Le presté (+)
                             </button>
                             <button class="mobile-action-btn payment-btn ripple" 
-                                onclick="addLoan('${safeUserName}', Math.abs(parseFloat(document.getElementById('loan-${userName}').value)||0), 'payment', document.getElementById('concept-${userName}').value)">
-                                <i class="fas fa-money-bill-wave"></i> Pago (-)
+                                onclick="addLoan(${nameArg}, Math.abs(parseFloat(document.getElementById(${amountArg}).value)||0), 'payment', document.getElementById(${conceptArg}).value)">
+                                <i class="fas fa-money-bill-wave"></i> Me pagó (−)
                             </button>
                         </div>
                         
                         ${(isAndroid || isTouch) ? `
                         <div class="mobile-keypad">
-                            <button class="keypad-btn" onclick="document.getElementById('loan-${userName}').value+='7'">7</button>
-                            <button class="keypad-btn" onclick="document.getElementById('loan-${userName}').value+='8'">8</button>
-                            <button class="keypad-btn" onclick="document.getElementById('loan-${userName}').value+='9'">9</button>
-                            <button class="keypad-btn" onclick="document.getElementById('loan-${userName}').value+='4'">4</button>
-                            <button class="keypad-btn" onclick="document.getElementById('loan-${userName}').value+='5'">5</button>
-                            <button class="keypad-btn" onclick="document.getElementById('loan-${userName}').value+='6'">6</button>
-                            <button class="keypad-btn" onclick="document.getElementById('loan-${userName}').value+='1'">1</button>
-                            <button class="keypad-btn" onclick="document.getElementById('loan-${userName}').value+='2'">2</button>
-                            <button class="keypad-btn" onclick="document.getElementById('loan-${userName}').value+='3'">3</button>
-                            <button class="keypad-btn sign" onclick="let el=document.getElementById('loan-${userName}');el.value=el.value.startsWith('-')?el.value.substring(1):'-'+el.value">±</button>
-                            <button class="keypad-btn" onclick="document.getElementById('loan-${userName}').value+='0'">0</button>
-                            <button class="keypad-btn decimal" onclick="if(!document.getElementById('loan-${userName}').value.includes('.'))document.getElementById('loan-${userName}').value+='.'">.</button>
-                            <button class="keypad-btn clear" onclick="document.getElementById('loan-${userName}').value=''">C</button>
-                            <button class="keypad-btn" onclick="let el=document.getElementById('loan-${userName}');el.value=el.value.slice(0,-1)">⌫</button>
+                            <button class="keypad-btn" onclick="document.getElementById(${amountArg}).value+='7'">7</button>
+                            <button class="keypad-btn" onclick="document.getElementById(${amountArg}).value+='8'">8</button>
+                            <button class="keypad-btn" onclick="document.getElementById(${amountArg}).value+='9'">9</button>
+                            <button class="keypad-btn" onclick="document.getElementById(${amountArg}).value+='4'">4</button>
+                            <button class="keypad-btn" onclick="document.getElementById(${amountArg}).value+='5'">5</button>
+                            <button class="keypad-btn" onclick="document.getElementById(${amountArg}).value+='6'">6</button>
+                            <button class="keypad-btn" onclick="document.getElementById(${amountArg}).value+='1'">1</button>
+                            <button class="keypad-btn" onclick="document.getElementById(${amountArg}).value+='2'">2</button>
+                            <button class="keypad-btn" onclick="document.getElementById(${amountArg}).value+='3'">3</button>
+                            <button class="keypad-btn sign" onclick="let el=document.getElementById(${amountArg});el.value=el.value.startsWith('-')?el.value.substring(1):'-'+el.value">±</button>
+                            <button class="keypad-btn" onclick="document.getElementById(${amountArg}).value+='0'">0</button>
+                            <button class="keypad-btn decimal" onclick="if(!document.getElementById(${amountArg}).value.includes('.'))document.getElementById(${amountArg}).value+='.'">.</button>
+                            <button class="keypad-btn clear" onclick="document.getElementById(${amountArg}).value=''">C</button>
+                            <button class="keypad-btn" onclick="let el=document.getElementById(${amountArg});el.value=el.value.slice(0,-1)">⌫</button>
                         </div>
                         ` : '<div class="form-note"><i class="fas fa-info-circle"></i> Enter para registrar rápido</div>'}
                     </div>
                     
                     ${notes ? `<div class="alert alert-info mb-3" style="font-size:13px;">
-                        <i class="fas fa-sticky-note"></i> ${notes}
+                        <i class="fas fa-sticky-note"></i> ${escapeHtml(notes)}
                     </div>` : ''}
                     
                     <h4 class="section-title" style="font-size:0.85rem;">
                         <i class="fas fa-history"></i> Historial
                         <span class="movement-counter"><i class="fas fa-list"></i> ${loans.length}</span>
                     </h4>
-                    <div class="movements-list" id="movList-${userName}">
+                    <div class="movements-list" id="${escapeHtml('movList-' + userName)}">
                         ${loans.length === 0 ?
                             '<div class="empty-state" style="padding:20px;"><i class="fas fa-receipt"></i><p>Sin movimientos</p></div>' :
                             visibleLoans.map(loan => {
@@ -3615,7 +3654,7 @@
                                     typeClass = isLoan ? 'type-loan' : 'type-payment';
                                     typeText  = isLoan ? 'PRÉSTAMO' : 'PAGO';
                                 }
-                                const note = loan.note ? `<br><small style="color:var(--gray)"><i class="fas fa-comment"></i> ${loan.note}</small>` : '';
+                                const note = loan.note ? `<br><small style="color:var(--gray)"><i class="fas fa-comment"></i> ${escapeHtml(loan.note)}</small>` : '';
                                 return `
                                 <div class="movement-item ${loan?.type==='ajuste'?'adjustment':(loan?.amount>=0?'loan':'payment')}">
                                     <div class="movement-details" style="flex:1;min-width:0;">
@@ -3629,7 +3668,7 @@
                                             ${loan?.date ? formatDate(loan.date) : 'Fecha?'}${note}
                                         </div>
                                     </div>
-                                    <button class="btn btn-danger btn-sm ripple" onclick="deleteLoan('${safeUserName}', ${realIdx}, ${loan?.amount||0})">
+                                    <button class="btn btn-danger btn-sm ripple" onclick="deleteLoan(${nameArg}, ${realIdx}, ${loan?.amount||0})" title="Eliminar movimiento">
                                         <i class="fas fa-trash"></i>
                                     </button>
                                 </div>`;
@@ -3637,7 +3676,7 @@
                         }
                         ${hiddenCount > 0 ? `
                         <div class="history-pagination">
-                            <button class="page-btn" onclick="showMoreHistory('${safeUserName}', this)">
+                            <button class="page-btn" onclick="showMoreHistory(${nameArg}, this)" title="Ver todo el historial">
                                 <i class="fas fa-chevron-down"></i>
                             </button>
                             <span style="font-size:12px;color:var(--gray);">+${hiddenCount} más</span>
@@ -3666,7 +3705,7 @@
         function showMoreHistory(userName, btn) {
             const userData = users[userName];
             if (!userData) return;
-            const safeUserName = userName.replace(/'/g, "\\'");
+            const nameArg = jsArg(userName);
             const loans = [...(userData.loans || [])].reverse();
             const listEl = document.getElementById('movList-' + userName);
             if (!listEl) return;
@@ -3686,7 +3725,7 @@
                     typeClass = isLoan ? 'type-loan' : 'type-payment';
                     typeText  = isLoan ? 'PRÉSTAMO' : 'PAGO';
                 }
-                const note = loan.note ? `<br><small style="color:var(--gray)"><i class="fas fa-comment"></i> ${loan.note}</small>` : '';
+                const note = loan.note ? `<br><small style="color:var(--gray)"><i class="fas fa-comment"></i> ${escapeHtml(loan.note)}</small>` : '';
                 const div = document.createElement('div');
                 div.className = `movement-item ${loan?.type==='ajuste'?'adjustment':(loan?.amount>=0?'loan':'payment')}`;
                 div.innerHTML = `
@@ -3699,7 +3738,7 @@
                         </div>
                         <div class="movement-date">${loan?.date ? formatDate(loan.date) : 'Fecha?'}${note}</div>
                     </div>
-                    <button class="btn btn-danger btn-sm ripple" onclick="deleteLoan('${safeUserName}', ${realIdx}, ${loan?.amount||0})">
+                    <button class="btn btn-danger btn-sm ripple" onclick="deleteLoan(${nameArg}, ${realIdx}, ${loan?.amount||0})" title="Eliminar movimiento">
                         <i class="fas fa-trash"></i>
                     </button>`;
                 listEl.appendChild(div);
@@ -3713,6 +3752,12 @@
         function clearFilters() {
             document.getElementById('searchClient').value = '';
             clearDateFilter();
+        }
+
+        function setConfirmButton(label, icon, cls) {
+            const btn = document.getElementById('confirmActionBtn');
+            btn.className = `btn ${cls}`;
+            btn.innerHTML = `<i class="fas ${icon}"></i> ${escapeHtml(label)}`;
         }
 
         function closeModal() { 
@@ -3764,9 +3809,13 @@
            HIGHLIGHT DE TEXTO en búsqueda
         ───────────────────────────────────────────────────────── */
         function highlightText(text, query) {
-            if (!query) return text;
+            if (!query) return escapeHtml(text);
             const esc = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            return text.replace(new RegExp(`(${esc})`, 'gi'), '<span class="highlight">$1</span>');
+            return String(text).split(new RegExp(`(${esc})`, 'gi'))
+                .map((part, i) => i % 2 === 1
+                    ? `<span class="highlight">${escapeHtml(part)}</span>`
+                    : escapeHtml(part))
+                .join('');
         }
 
         /* ─────────────────────────────────────────────────────────
@@ -3865,7 +3914,7 @@
             const max = debtors[0].total;
             el.innerHTML = debtors.map(d => `
                 <div class="mini-bar-row">
-                    <div class="mini-bar-label" title="${d.name}">${d.name.split(' ')[0]}</div>
+                    <div class="mini-bar-label" title="${escapeHtml(d.name)}">${escapeHtml(d.name.split(' ')[0])}</div>
                     <div class="mini-bar-track">
                         <div class="mini-bar-fill" style="width:${Math.round((d.total/max)*100)}%"></div>
                     </div>
